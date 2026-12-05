@@ -154,9 +154,9 @@ class ASF02Coordinator(ActiveBluetoothDataUpdateCoordinator[FeederSnapshot]):
         # pending, which would let the poll guard / refresh check misfire.
         self._feed_in_progress = 0
         self._last_ad_log_at: float | None = None
-        # Local schedule model (Option A): the device's schedule read is
-        # unreliable on in-use firmware, so HA keeps this copy as the source
-        # of truth for the Schedule sensor and for writes. It is positional
+        # Local schedule model (Option A): schedule reads only answer over a
+        # link with the data-length extension, so HA keeps this copy as the
+        # source of truth for the Schedule sensor and for writes. It is positional
         # — a fixed 10-slot list (index 0 = slot 1), one {hour, minute,
         # portion, enabled} dict per slot — so a slot's value can be looked
         # up by position. See async_save_schedule / async_setup_schedule.
@@ -289,8 +289,8 @@ class ASF02Coordinator(ActiveBluetoothDataUpdateCoordinator[FeederSnapshot]):
             if schedule:
                 # A non-empty read is authoritative device truth; refresh the
                 # local model (positional) and sync the slot drafts. A
-                # silent/empty read (the known firmware quirk) leaves the
-                # model (and drafts) alone.
+                # silent/empty read (no answer, e.g. a link without the
+                # data-length extension) leaves the model (and drafts) alone.
                 new_model = self._positional_model(schedule)
                 if new_model != self._local_schedule:
                     self._local_schedule = new_model
@@ -308,7 +308,7 @@ class ASF02Coordinator(ActiveBluetoothDataUpdateCoordinator[FeederSnapshot]):
             feed_count_mirror=int(status.get("t", 0)),
             battery_raw=battery_raw,
             uptime_raw=int(status.get("u", 0)),
-            schedule=tuple(schedule),
+            schedule=tuple(schedule) if schedule is not None else tuple(self._local_schedule),
             device_time=self._device_time(unlock_result),
             fetched_at=dt_util.now(dt_util.get_time_zone(self.hass.config.time_zone)),
             source=getattr(service_info, "source", None),
@@ -423,9 +423,9 @@ class ASF02Coordinator(ActiveBluetoothDataUpdateCoordinator[FeederSnapshot]):
 
         Each entry is ``{"hour", "minute", "portion", "enabled"}``. Derived
         from the positional model: only the slots that actually fire (enabled
-        with a positive portion) are included, in slot order. The device's
-        schedule read is unreliable on in-use firmware, so this model is the
-        source of truth for schedule writes; it is refreshed from the
+        with a positive portion) are included, in slot order. Schedule reads
+        only answer over a link with the data-length extension, so this model
+        is the source of truth for schedule writes; it is refreshed from the
         device's write-confirmation array after each save and from any
         non-empty schedule read.
         """

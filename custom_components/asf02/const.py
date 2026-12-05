@@ -31,10 +31,10 @@ SCHEDULE_PORTION_MIN = 0
 SCHEDULE_PORTION_MAX = 99
 DEFAULT_SCHEDULE_PORTION = 0
 
-# Local schedule model persistence. The device's schedule read is
-# unreliable on in-use firmware, so HA keeps a local copy of the schedule
-# (the source of truth for writes) and refreshes it from write
-# confirmations and any non-empty reads.
+# Local schedule model persistence. Schedule reads only answer over a link
+# with the data-length extension (and 0.2.1's read frame was malformed), so
+# HA keeps a local copy of the schedule (the source of truth for writes) and
+# refreshes it from write confirmations and any non-empty reads.
 #
 # Version 2: the model is positional (a fixed 10-slot list) instead of
 # front-packed, so a slot's value can be looked up by position. The old

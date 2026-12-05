@@ -110,8 +110,9 @@ Battery, feed count, and device time live in the entity picker's
 | **Clear schedule** | Removes every entry from the feeder's schedule. Found in the entity picker's **Control** section. |
 | **Refresh** | Polls the feeder immediately (bypassing the poll interval) and updates its entities. Found in the entity picker's **Control** section. |
 
-Note: the integration keeps its own copy of the 10-slot schedule (the
-feeder's schedule read is unreliable on in-use firmware), and **Save
+Note: the integration keeps its own copy of the 10-slot schedule (schedule
+reads only answer over a link with the Bluetooth data-length extension, and
+0.2.1's read frame was malformed), and **Save
 schedule** always writes the full schedule from the ten slot entities. If
 the feeder already has a schedule that Home Assistant couldn't read, enter
 the full schedule you want in the slot entities before the first save.
