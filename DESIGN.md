@@ -256,7 +256,7 @@ async def _async_update_data(self) -> FeederSnapshot:
         await f.sync_time(tz_offset)      # always — schedules run on device clock
         info    = await f.info()
         status  = await f.status()
-        sched   = await f.get_schedule()  # may be [] (fw quirk) — fine
+        sched   = await f.get_schedule()  # None on no-answer (≠ [] = "no plans") — fine
         return FeederSnapshot(info, status, sched, fetched_at=now)
 ```
 
@@ -347,7 +347,7 @@ relying on the binary sensor window.
 |---------|--------|----------|
 | `asf02_feed` | `portions: int (1..99)`, `wait: bool = false` | **Non-blocking by default**: one session — unlock → `feed(n)` (ACK `true` ~90 ms) → disconnect. Triggers an immediate coordinator refresh so `feed_count`/`feeding` update right away. Returns `{"fed": true, "portions": n, "feed_count": N}`. **`wait: true`** (automation/CLI use): stay connected and poll `status()` every ~3 s until `s==0` — mid-feed polling is verified reliable (2026-09-18: 91/91 polls across feed 1/2/3/50, zero link drops on adapter *and* fresh-battery power). Progress is visible live either way because `n` increments per portion. **Fallback** (wait mode only): if the link drops mid-feed (observed once pre-2026-09-18, never since) → disconnect, wait remaining estimate (`n × 5.1 s + 10 s`, capped), reconnect+unlock, read status. Errors: `HomeAssistantError` with the ASF02 error text (locked/out-of-range/timeout). Default non-blocking because `feed(50)` ≈ 250 s — a service call that long would tie up the caller for ~4 min for no UI benefit |
 | `asf02_stop` | — | `stop()`; returns `{"ok": true}`. **Verified cancel semantics (2026-09-18):** called mid-feed it stops the dispense *before* any portion counts — `n`/`t` delta was 0 for a `feed(3)` stopped at ~2 s. Safe to expose as a "stop feeding" button; it cannot double-count. |
-| `asf02_set_schedule` | `entries: list[{time: "HH:MM", portion: int(1..9), enabled: bool = true}]` max 10 | full-array replace (the only reliable write form, live-verified); uses the **write-response echo** as confirmation (read-back is unreliable on fw 1.19.12); refreshes coordinator; returns the stored slots |
+| `asf02_set_schedule` | `entries: list[{time: "HH:MM", portion: int(1..9), enabled: bool = true}]` max 10 | full-array replace (the only reliable write form, live-verified); uses the **write-response echo** as confirmation (schedule read-back works on links with the data-length extension; 0.2.1's read frame was malformed, which is what made read-back unreliable); refreshes coordinator; returns the stored slots |
 | `asf02_clear_schedule` | — | `set_schedule([])` |
 
 Service schema: `vol.Schema({vol.Required("entity_id"): cv.entity_ids, ...})`
@@ -421,9 +421,9 @@ One `DeviceInfo` per feeder: `identifiers={(DOMAIN, address)}`,
 
 | # | Question | Default decision until answered |
 |---|----------|---------------------------------|
-| Q1 | `feeder.log` row shape (device silent on spare) | No log entity in v1; re-test on an in-use unit |
+| Q1 | `feeder.log` row shape | **Resolved 2026-12-03:** `{"p":0,"d":[[UTC epoch, portions, 1] × 10]}`, 205-byte reply, matches the app's log screen row for row; the spare's silence was the built-in link (no data-length extension), not the device. Still no log entity in v1 (scope decision). |
 | Q2 | `status.b` units (428–461 on adapter; ~522–526 on fresh NiMH AAs — not plain mV) | **Partially resolved 2026-09-12:** vendor app threshold = `b ≤ 410` ⇒ low battery (source-verified). Expose raw `battery_raw` + `battery_low` binary sensor; skip % gauge in v1. |
-| Q3 | Schedule *read* reliability on in-use firmware (spare: silent) | **Resolved 2026-09-15:** writes DO persist and fire correctly. Verified by writing a 2-portion entry for 22:30, checking counters at 22:45: `n` and `t` both incremented exactly +2. Entry was consumed after firing (post-fire read showed empty schedule). **Device clock must be correct** — entries are naive local time matched against the device's internal clock. Stale clock = silent no-fire. Always `time.calibration` first. |
+| Q3 | Schedule *read* reliability | **Read-silence resolved 2026-12-03:** the read is `feeder.plan` with no `p` field (0.2.1's frame was malformed JSON); the reply only arrives on links with the data-length extension. **Writes resolved 2026-09-15:** writes DO persist and fire correctly. Verified by writing a 2-portion entry for 22:30, checking counters at 22:45: `n` and `t` both incremented exactly +2. Entry was consumed after firing (post-fire read showed empty schedule). **Device clock must be correct** — entries are naive local time matched against the device's internal clock (UTC + the `z` from last bind/calibration). Stale clock = silent no-fire. Always `time.calibration` first. |
 | Q4 | `status.u` / `d` meaning | Expose `u` raw as attribute only |
 | Q5 | Idle-disconnect timeout of the feeder (does it drop us mid-session after N s?) | **Re-opened 2026-09-18:** dedicated probes (feed 1/2/3/50, ~60 portions, 91 mid-feed polls, adapter + fresh-battery power) saw **zero** mid-feed link drops — the earlier "drops during a feed" observation did not reproduce. `s==1` and status polls work throughout. Kept a defensive fallback in §7.4 in case it's condition-dependent (see §3.2). |
 | Q6 | Vendor brand string for `DeviceInfo.manufacturer` | **Resolved** (2026-09-11): brand Lulumiao, manufacturer Hong Kong M Spacer Limited, model CWH01L-A1, FCC ID 2A9QN-CWH01L-A1 (user-provided label data; matches original FCC grant 2AKG5-ASF02, 2022) |
@@ -442,8 +442,9 @@ One `DeviceInfo` per feeder: `identifiers={(DOMAIN, address)}`,
      `disconnect`, `start_notify`, `write_gatt_char`). It speaks the real
      wire protocol (compact JSON-RPC frames, response on the notify char,
      async delivery) and reproduces the device behaviors that matter:
-     re-lock on every reconnect, `-31400` locked errors, the
-     non-JSON `feeder.plan` read frame, silent `feeder.log`, configurable
+     re-lock on every reconnect, `-31400` locked errors, the malformed 0.2.1
+     `feeder.plan` read frame (the device stays silent on it), `feeder.log`
+     silence on links without the data-length extension, configurable
      feed auto-completion for `wait=True`.
    - The real `ASF02Client` runs unmodified (post-connect delay patched to
      0 via a fast wrapper in conftest); the integration's
@@ -465,7 +466,8 @@ One `DeviceInfo` per feeder: `identifiers={(DOMAIN, address)}`,
    - [ ] sensors update on poll; battery/counter values sane
    - [ ] `asf02_feed` dispenses; counter increments; event fires
    - [ ] `asf02_set_schedule` persists (verified via vendor app read-back as
-         ground truth, since device reads are unreliable)
+         ground truth — the app remains the reference for acceptance even
+         though library read-back works once the read frame is well-formed)
    - [ ] feeder out of range → entities unavailable; back in range → auto-recover
    - [ ] vendor app connected simultaneously → clean error
 4. **Soak**: 4 feeders, 1 proxy, 15-min poll for 48 h; watch for slot
@@ -487,8 +489,9 @@ user's `issc` work). Reviewed to validate this design:
 - **Not adopted (deliberate)**:
   - *Persistent connection + GATT notifications.* Their light **pushes**
     state, so they hold the link and the coordinator's "poll" reads a
-    cache. The feeder **polls** (no notify characteristic in the
-    protocol), so the transient connect→read→disconnect session stays.
+    cache. The feeder is request/response only (replies do arrive on the
+    notify characteristic, but the device never pushes unsolicited state),
+    so the transient connect→read→disconnect session stays.
     Holding a BLE slot for a 15-min-cadence read would be wasteful.
   - *Plain `BleakClient` via `establish_connection`.* They pass the bare
     client; this integration passes `HaBleakClientWrapper` (slot

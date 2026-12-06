@@ -114,7 +114,8 @@ class ASF02ScheduleSensor(ASF02Sensor):
     """The schedule per HA's local model, as a human string.
 
     Backed by the coordinator's local schedule model, not the device read
-    (the read is unreliable on in-use firmware). ``schedule_source`` says
+    (reads only answer over a link with the data-length extension).
+    ``schedule_source`` says
     where the model last came from: ``device_read`` (a poll read that
     answered), ``last_write`` (the device's confirmation of the last save),
     or ``local`` (built locally, unconfirmed).
