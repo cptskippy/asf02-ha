@@ -1,10 +1,5 @@
 {
   "config": {
-    "discover": {
-      "bluetooth": {
-        "title": "{name}"
-      }
-    },
     "step": {
       "user": {
         "title": "ASF02 Pet Feeder",
@@ -37,6 +32,8 @@
   },
   "services": {
     "feed": {
+      "name": "Feed",
+      "description": "Dispense portions immediately.",
       "fields": {
         "entity_id": {
           "name": "Entity"
@@ -52,6 +49,8 @@
       }
     },
     "stop": {
+      "name": "Stop",
+      "description": "Stop an in-progress dispense.",
       "fields": {
         "entity_id": {
           "name": "Entity"
@@ -59,6 +58,8 @@
       }
     },
     "set_schedule": {
+      "name": "Set schedule",
+      "description": "Replace the entire 10-slot schedule.",
       "fields": {
         "entity_id": {
           "name": "Entity"
@@ -70,6 +71,8 @@
       }
     },
     "clear_schedule": {
+      "name": "Clear schedule",
+      "description": "Remove all schedule entries.",
       "fields": {
         "entity_id": {
           "name": "Entity"
@@ -77,6 +80,8 @@
       }
     },
     "refresh": {
+      "name": "Refresh",
+      "description": "Poll the feeder now and update its entities.",
       "fields": {
         "entity_id": {
           "name": "Entity"
