@@ -1,19 +1,18 @@
 {
   "domain": "asf02",
   "name": "ASF02 Pet Feeder",
-  "version": "0.2.2",
-  "codeowners": ["@cptskippy"],
-  "config_flow": true,
-  "dependencies": ["bluetooth_adapters"],
-  "documentation": "https://github.com/cptskippy/asf02-ha",
-  "integration_type": "device",
-  "iot_class": "local_polling",
-  "min_ha_version": "2026.9.3",
   "bluetooth": [
     {
       "local_name": "ASF02-*",
       "connectable": true
     }
   ],
-  "requirements": ["asf02>=0.3.0,<0.4"]
+  "codeowners": ["@cptskippy"],
+  "config_flow": true,
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/cptskippy/asf02-ha",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "requirements": ["asf02>=0.3.0,<0.4"],
+  "version": "0.2.2"
 }
